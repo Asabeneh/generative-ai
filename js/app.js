@@ -222,6 +222,30 @@
     return "<span class=\"pill pill-" + status + "\">" + label + "</span>";
   }
 
+  function progressDetail(id, compact) {
+    var row = Store.get().results[id];
+    if (row) {
+      if (compact) return "Best " + row.score + "/" + row.total;
+      var when = "";
+      if (row.updated) {
+        var parsed = new Date(row.updated);
+        if (!isNaN(parsed.getTime())) when = " · " + parsed.toLocaleDateString();
+      }
+      return "Best " + row.score + "/" + row.total + " · last " + row.lastScore + "/" + row.lastTotal + when;
+    }
+    var draft = Store.getDraft(id);
+    var checked = draft ? Object.keys(draft.locked).length : 0;
+    var picked = draft ? Object.keys(draft.picks).length : 0;
+    if (checked) return checked + (compact ? " saved" : " answers saved");
+    if (picked) return compact ? "Picked" : "Answer picked, not checked yet";
+    return compact ? "" : "Not started";
+  }
+
+  function scoreBit(id) {
+    var text = progressDetail(id, true);
+    return text ? " · " + esc(text) : "";
+  }
+
   function remember(text) {
     var id = "c" + Object.keys(copies).length;
     copies[id] = text;
@@ -233,6 +257,10 @@
     var id = parts[1] || "";
     if (id && !/^[a-z0-9-]+$/.test(id)) id = "";
     return { name: parts[0] || "home", id: id };
+  }
+
+  function examLengthOk(list) {
+    return !!(list && list.length >= 5 && list.length <= 10);
   }
 
   function curriculumIssues() {
@@ -262,9 +290,9 @@
       });
     });
     levels().forEach(function (level) {
-      if (!level.milestone || level.milestone.length !== 5) issues.push(level.id + " milestone");
+      if (!examLengthOk(level.milestone)) issues.push(level.id + " milestone needs 5 to 10 questions");
       level.modules.forEach(function (mod) {
-        if (!mod.assessment || mod.assessment.length !== 5) issues.push(mod.id + " assessment");
+        if (!examLengthOk(mod.assessment)) issues.push(mod.id + " assessment needs 5 to 10 questions");
         if (!mod.exercise || !mod.exercise.steps) issues.push(mod.id + " exercise");
       });
     });
@@ -284,6 +312,7 @@
       ["home", "Home", "#/"],
       ["guide", "How to study", "#/guide"],
       ["roadmap", "Roadmap", "#/roadmap"],
+      ["progress", "Your progress", "#/progress"],
       ["paths", "Learning paths", "#/paths"],
       ["review", "Review notes", "#/review"],
       ["glossary", "Glossary", "#/glossary"],
@@ -309,7 +338,7 @@
       "<svg class=\"brand-mark\" viewBox=\"0 0 48 48\" aria-hidden=\"true\"><circle cx=\"24\" cy=\"24\" r=\"16\" fill=\"none\" stroke=\"#f4efe6\" stroke-width=\"2\"/><path d=\"M8 30c6-12 26-12 32 0\" fill=\"none\" stroke=\"#e7a18a\" stroke-width=\"2.4\"/><circle cx=\"24\" cy=\"16\" r=\"2.5\" fill=\"#e7a18a\"/></svg>" +
       "<div><strong>GenAI Mastery</strong><span>Generative AI, one idea at a time</span></div></a>" +
       "<div class=\"side-path\"><p>Learning path</p><strong>" + esc(path ? path.title : "Foundations first") + "</strong></div>" +
-      "<div class=\"side-progress\"><p>Path progress</p><strong>" + stats.done + " / " + stats.total + " checks</strong><div class=\"prog\"><span style=\"width:" + pct + "%\"></span></div></div>" +
+      "<a class=\"side-progress\" href=\"#/progress\"><p>Path progress</p><strong>" + stats.done + " / " + stats.total + " checks</strong><div class=\"prog\"><span style=\"width:" + pct + "%\"></span></div><p>See saved progress</p></a>" +
       "<nav class=\"nav\">" + nav + "</nav>" +
       "<p class=\"side-note\">Progress stays in this browser. Nothing is sent to a server.</p>" +
       "</aside>" +
@@ -359,15 +388,17 @@
     return "<article class=\"card stat\"><strong>" + esc(value) + "</strong><span>" + esc(label) + "</span></article>";
   }
 
-  function pathMeter(stats) {
+  function pathMeter(stats, showLink) {
     var pct = Math.round(stats.pct * 100);
     var checks = stats.total ? stats.done + " of " + stats.total + " checks" : "Choose a path to begin";
+    var detail = esc(checks);
+    if (showLink !== false && stats.total) detail += " · <a href=\"#/progress\">See saved progress</a>";
     return (
       "<aside class=\"card path-card\" aria-label=\"" + pct + " percent of your path, " + esc(checks) + "\">" +
       "<div class=\"path-ring\">" + ring(stats.pct) + "<strong>" + pct + "%</strong></div>" +
       "<div class=\"path-copy\"><p class=\"path-caption\">of your path</p>" +
       "<div class=\"meter\"><span style=\"width:" + pct + "%\"></span></div>" +
-      "<p class=\"meta\">" + esc(checks) + "</p></div></aside>"
+      "<p class=\"meta\">" + detail + "</p></div></aside>"
     );
   }
 
@@ -382,8 +413,8 @@
   function pageGuide() {
     return (
       "<section class=\"page narrow\"><p class=\"kicker\">Orientation</p><h1>How to study GenAI Mastery</h1>" +
-      rich("Each concept is one idea. The page always follows the same path: what you will learn, why it matters, a plain explanation, a familiar comparison, a worked example, a diagram, the mechanism, the precise terms, a real use, common mistakes, a short recap, and a knowledge check.\n\nYou need " + Math.round(Store.get().threshold * 100) + "% on a check to open the next required step. The default is 80%, which means 4 correct answers out of 5. A wrong answer shows the reason immediately. Your first locked answer is the one that counts. If you miss the mark, retake the check.\n\nFoundations are required on every path. After that, your path decides which modules are mandatory. Other modules stay available as optional exploration once the earlier required work is done. Optional work never lets you skip a required check.\n\nYou do not need a particular AI product. Examples name categories, and sometimes well-known products as examples. Prices, model names, and screen layouts change. The method is what you are here to keep.\n\nLevels 1 through 5 and Level 7 do not ask you to program. Level 6 introduces Python slowly, with setup, a full example, and what to try when it fails. Skip that level by choosing a path that does not include it.\n\nNothing in a lesson depends on a link outside this course. Further reading is optional. This is not legal, medical, or financial advice. High-stakes decisions stay with a qualified person.\n\nYour progress is stored in this browser only. A different device, a private window, or cleared site data starts you over.") +
-      "<div class=\"row\"><a class=\"btn-primary\" href=\"#/concept/c01\">Start the first concept</a><a class=\"btn\" href=\"#/paths\">Choose a path</a></div></section>"
+      rich("Each concept is one idea. The page always follows the same path: what you will learn, why it matters, a plain explanation, a familiar comparison, a worked example, a diagram, the mechanism, the precise terms, a real use, common mistakes, a short recap, and a knowledge check.\n\nYou need " + Math.round(Store.get().threshold * 100) + "% on a check to open the next required step. On a 5-question knowledge check that is " + needed(5) + " correct. On an 8-question module assessment or level milestone it is " + needed(8) + " correct. A wrong answer shows the reason immediately. Your first locked answer is the one that counts. If you miss the mark, retake the check.\n\nFoundations are required on every path. After that, your path decides which modules are mandatory. Other modules stay available as optional exploration once the earlier required work is done. Optional work never lets you skip a required check.\n\nYou do not need a particular AI product. Examples name categories, and sometimes well-known products as examples. Prices, model names, and screen layouts change. The method is what you are here to keep.\n\nLevels 1 through 5 and Level 7 do not ask you to program. Level 6 introduces Python slowly, with setup, a full example, and what to try when it fails. Skip that level by choosing a path that does not include it.\n\nNothing in a lesson depends on a link outside this course. Further reading is optional. This is not legal, medical, or financial advice. High-stakes decisions stay with a qualified person.\n\nEvery score, checked answer, practice mark, and project check is stored in this browser. Your progress page lists them. A different device, a private window, or cleared site data starts you over.") +
+      "<div class=\"row\"><a class=\"btn-primary\" href=\"#/concept/c01\">Start the first concept</a><a class=\"btn\" href=\"#/paths\">Choose a path</a><a class=\"btn\" href=\"#/progress\">Your progress</a></div></section>"
     );
   }
 
@@ -445,14 +476,14 @@
       var mods = level.modules.map(function (mod) {
         var concepts = conceptsOf(mod).map(function (concept) {
           var item = { kind: "concept", id: "concept:" + concept.id, concept: concept, onPath: conceptOnPath(concept, pathId), levelNumber: level.number, title: concept.title };
-          return "<a class=\"concept-link\" href=\"#/concept/" + concept.id + "\">" + pill(statusOf(item)) + "<span><strong>" + esc(concept.title) + "</strong><br><span class=\"meta\">" + esc(concept.lessonTitle) + " · " + concept.minutes + " min</span></span><span class=\"meta\">" + concept.num + "</span></a>";
+          return "<a class=\"concept-link\" href=\"#/concept/" + concept.id + "\">" + pill(statusOf(item)) + "<span><strong>" + esc(concept.title) + "</strong><br><span class=\"meta\">" + esc(concept.lessonTitle) + " · " + concept.minutes + " min" + scoreBit(item.id) + "</span></span><span class=\"meta\">" + concept.num + "</span></a>";
         }).join("");
         var quizItem = { kind: "module", id: "module:" + mod.id, module: mod, onPath: moduleOnPath(mod, pathId), levelNumber: level.number, title: mod.title };
         var mode = mod.mode === "coding" ? "<span class=\"pill pill-code\">Programming</span>" : mod.mode === "technical" ? "<span class=\"pill pill-optional\">Technical, no code</span>" : "";
-        return "<section class=\"card\"><div class=\"row\"><h3 style=\"margin:0\">" + esc(mod.title) + "</h3>" + mode + pill(statusOf(quizItem)) + "</div><p>" + esc(mod.summary) + "</p><div class=\"module-list\">" + concepts + "</div><div class=\"row\"><a class=\"btn-small\" href=\"#/module/" + mod.id + "\">Module overview</a><a class=\"btn-small\" href=\"#/exercise/" + mod.id + "\">Practice</a><a class=\"btn-small\" href=\"#/assess/" + mod.id + "\">Assessment</a></div></section>";
+        return "<section class=\"card\"><div class=\"row\"><h3 style=\"margin:0\">" + esc(mod.title) + "</h3>" + mode + pill(statusOf(quizItem)) + scoreBit(quizItem.id) + "</div><p>" + esc(mod.summary) + "</p><div class=\"module-list\">" + concepts + "</div><div class=\"row\"><a class=\"btn-small\" href=\"#/module/" + mod.id + "\">Module overview</a><a class=\"btn-small\" href=\"#/exercise/" + mod.id + "\">Practice</a><a class=\"btn-small\" href=\"#/assess/" + mod.id + "\">Assessment · 8 questions</a></div></section>";
       }).join("");
       var mile = { kind: "milestone", id: "milestone:" + level.id, level: level, onPath: !!pathId && levelComplete(level, pathId), levelNumber: level.number, title: level.title };
-      return "<section class=\"block\"><p class=\"kicker\">Level " + level.number + "</p><h2>" + esc(level.title) + "</h2><p>" + esc(level.prerequisite) + "</p>" + mods + "<p style=\"margin-top:10px\"><a href=\"#/milestone/" + level.id + "\">Level milestone</a> " + pill(statusOf(mile)) + "</p></section>";
+      return "<section class=\"block\"><p class=\"kicker\">Level " + level.number + "</p><h2>" + esc(level.title) + "</h2><p>" + esc(level.prerequisite) + "</p>" + mods + "<p style=\"margin-top:10px\"><a href=\"#/milestone/" + level.id + "\">Level milestone · 8 questions</a> " + pill(statusOf(mile)) + scoreBit(mile.id) + "</p></section>";
     }).join("");
     return "<section class=\"page\"><p class=\"kicker\">Roadmap</p><h1>Where you are, and what opens next</h1><p class=\"lead\">A locked concept opens when every earlier required check on your path is passed. Optional concepts can be read once those earlier checks are done. They do not replace them.</p>" + blocks + "</section>";
   }
@@ -530,7 +561,7 @@
       (callout ? "<section class=\"block\">" + callout + "</section>" : "") +
       section("Easy to get wrong", myths) +
       "<section class=\"block takeaways\"><h2>Remember this</h2><ul>" + concept.takeaways.map(function (item) { return "<li>" + esc(item) + "</li>"; }).join("") + "</ul></section>" +
-      "<section class=\"block\"><h2>Knowledge check</h2><p>Answer each question, then check it. You need " + needed(concept.quiz.length) + " of " + concept.quiz.length + ".</p>" + quizHtml(itemId, concept.quiz) + "</section>" +
+      "<section class=\"block\"><h2>Knowledge check</h2><p>Five questions. You need " + needed(concept.quiz.length) + " of " + concept.quiz.length + ". Checked answers and the score are saved in this browser.</p>" + quizHtml(itemId, concept.quiz) + "</section>" +
       "<nav class=\"pager\">" +
       (prev ? "<a class=\"btn\" href=\"#/concept/" + prev.id + "\">Previous</a>" : "<span></span>") +
       (next ? "<a class=\"btn\" href=\"#/concept/" + next.id + "\">Next concept</a>" : "<a class=\"btn\" href=\"#/assess/" + concept.moduleId + "\">Module assessment</a>") +
@@ -571,7 +602,7 @@
     var answered = questions.every(function (_, index) { return session.locked["q" + index]; });
     if (!answered) {
       var left = questions.filter(function (_, index) { return !session.locked["q" + index]; }).length;
-      return "<div class=\"quiz\">" + html + "<p class=\"meta\">" + left + " still open. The first answer you check is the one that counts.</p></div>";
+      return "<div class=\"quiz\">" + html + "<p class=\"meta\">" + left + " still open. The first answer you check is the one that counts. Checked answers stay in this browser if you refresh.</p></div>";
     }
     var score = questions.reduce(function (sum, question, index) {
       return sum + (session.picks["q" + index] === question.correct ? 1 : 0);
@@ -580,6 +611,9 @@
       Store.record(itemId, score, questions.length);
       session.recordedKey = itemId + ":" + score;
     }
+    var ok = Store.passed(itemId);
+    if (ok) Store.clearDraft(itemId);
+    else Store.setDraft(itemId, session, { finished: true, score: score });
     var ok = Store.passed(itemId);
     var banner = ok
       ? "<div class=\"score-banner good\"><strong>You passed this check.</strong><p>This attempt: " + score + " / " + questions.length + ".</p>" + nextLink(itemId) + "</div>"
@@ -607,9 +641,21 @@
 
   function liveSession(itemId) {
     if (!quizSession || quizSession.itemId !== itemId) {
-      quizSession = { itemId: itemId, picks: {}, locked: {}, recordedKey: "" };
+      var draft = Store.getDraft(itemId);
+      var recorded = "";
+      if (draft && draft.finished && draft.score != null) recorded = itemId + ":" + draft.score;
+      quizSession = {
+        itemId: itemId,
+        picks: draft ? Object.assign({}, draft.picks) : {},
+        locked: draft ? Object.assign({}, draft.locked) : {},
+        recordedKey: recorded,
+      };
     }
     return quizSession;
+  }
+
+  function rememberQuiz(session) {
+    if (session && session.itemId) Store.setDraft(session.itemId, session);
   }
 
   function nextLink(itemId) {
@@ -628,7 +674,7 @@
       if (!mod) return notFound();
       questions = mod.assessment;
       title = mod.title + " assessment";
-      intro = "This check uses ideas from the whole module. It opens after the module's concepts are mastered.";
+      intro = "This exam uses ideas from the whole module. It has " + questions.length + " questions and opens after the module's concepts are mastered.";
       itemId = "module:" + mod.id;
       blurb = mod.summary;
     } else {
@@ -636,13 +682,13 @@
       if (!level) return notFound();
       questions = level.milestone;
       title = level.title + " milestone";
-      intro = "This milestone samples the whole level. It is required only when your path includes every module in the level. Take it without the lesson pages open beside you.";
+      intro = "This milestone samples the whole level with " + questions.length + " questions. It is required only when your path includes every module in the level. Take it without the lesson pages open beside you.";
       itemId = "milestone:" + level.id;
       blurb = level.summary;
     }
     var block = blocker(itemId);
     if (block) return lockView(block, title);
-    return "<section class=\"page narrow\"><p class=\"kicker\">Assessment</p><h1>" + esc(title) + "</h1><p class=\"lead\">" + esc(intro) + "</p><p>" + esc(blurb) + "</p><p>You need " + needed(questions.length) + " of " + questions.length + ".</p>" + quizHtml(itemId, questions) + "</section>";
+    return "<section class=\"page narrow\"><p class=\"kicker\">Assessment</p><h1>" + esc(title) + "</h1><p class=\"lead\">" + esc(intro) + "</p><p>" + esc(blurb) + "</p><p>You need " + needed(questions.length) + " of " + questions.length + ". Your score is saved in this browser.</p>" + quizHtml(itemId, questions) + "</section>";
   }
 
   function pageExercise(id) {
@@ -721,7 +767,7 @@
     if (block) return lockView(block, "Final assessment");
     var questions = finalQuestions();
     if (questions.length < 5) return "<section class=\"page\"><h1>Final assessment</h1><p>The final question pool did not load.</p></section>";
-    return "<section class=\"page narrow\"><p class=\"kicker\">Milestone</p><h1>Final assessment</h1><p class=\"lead\">These questions sample your path. They only cover material that path includes. You need " + needed(questions.length) + " of " + questions.length + ".</p>" + quizHtml("final", questions) + "</section>";
+    return "<section class=\"page narrow\"><p class=\"kicker\">Milestone</p><h1>Final assessment</h1><p class=\"lead\">These questions sample your whole path, so this exam is longer than a module assessment. You need " + needed(questions.length) + " of " + questions.length + ". The score is saved in this browser.</p>" + quizHtml("final", questions) + "</section>";
   }
 
   function pageRecord() {
@@ -817,11 +863,67 @@
     return "<section class=\"page narrow\"><h1>That page is not in the course</h1><p><a href=\"#/\">Return home</a></p></section>";
   }
 
+  function finalStatus() {
+    if (Store.passed("final")) return "done";
+    if (!Store.get().pathId || finalBlocker()) return "locked";
+    return "ready";
+  }
+
+  function progressRow(item) {
+    var status = item.kind === "final" ? finalStatus() : statusOf(item);
+    var kind = {
+      concept: "Knowledge check · 5 questions",
+      module: "Module assessment · 8 questions",
+      milestone: "Level milestone · 8 questions",
+      final: "Final assessment",
+    }[item.kind] || "Check";
+    var pathNote = item.onPath ? "" : " · Not required on this path";
+    return "<a class=\"concept-link\" href=\"" + hrefFor(item) + "\">" + pill(status) + "<span><strong>" + esc(item.title) + "</strong><br><span class=\"meta\">" + kind + pathNote + "</span></span><span class=\"meta\">" + esc(progressDetail(item.id)) + "</span></a>";
+  }
+
+  function pageProgress() {
+    var path = pathById(Store.get().pathId);
+    var stats = progressStats();
+    var blocks = levels().map(function (level) {
+      var items = itemsFor(Store.get().pathId).filter(function (item) {
+        return item.levelNumber === level.number;
+      });
+      return "<section class=\"block\"><p class=\"kicker\">Level " + level.number + "</p><h2>" + esc(level.title) + "</h2><div class=\"module-list\">" + items.map(progressRow).join("") + "</div></section>";
+    }).join("");
+    var practice = "";
+    levels().forEach(function (level) {
+      level.modules.forEach(function (mod) {
+        if (!Store.get().exercises[mod.id]) return;
+        practice += "<li><a href=\"#/exercise/" + mod.id + "\">" + esc(mod.title) + "</a> practice marked complete</li>";
+      });
+    });
+    var projects = window.Meridian.projects.map(function (project) {
+      var saved = Store.get().projects[project.id] || { checks: {} };
+      var done = project.rubric.filter(function (_, index) { return saved.checks[index]; }).length;
+      if (!done) return "";
+      return "<li><a href=\"#/project/" + project.id + "\">" + esc(project.title) + "</a> · " + done + " / " + project.rubric.length + " checks</li>";
+    }).join("");
+    var extra = practice || projects ? "<section class=\"block\"><h2>Practice and projects saved here</h2><ul>" + practice + projects + "</ul></section>" : "";
+    var finalItem = { kind: "final", id: "final", title: "Final assessment", onPath: !!path };
+    return (
+      "<section class=\"page\"><p class=\"kicker\">This browser</p><h1>Your progress</h1><p class=\"lead\">" +
+      esc(path ? path.title : "Foundations first") +
+      ". Every score below is saved in this browser. Refreshing keeps it. A different browser, a private window, or cleared site data starts you over.</p>" +
+      pathMeter(stats, false) +
+      "<p class=\"meta\" style=\"margin-top:14px\">" + stats.done + " of " + stats.total + " required checks. Mastery mark " + Math.round(Store.get().threshold * 100) + "%.</p>" +
+      blocks +
+      "<section class=\"block\"><h2>Finish</h2><div class=\"module-list\">" + progressRow(finalItem) + "</div><p><a href=\"#/record\">Learning record</a></p></section>" +
+      extra +
+      "</section>"
+    );
+  }
+
   function view(route) {
     if (route.name === "home") return pageHome();
     if (route.name === "guide") return pageGuide();
     if (route.name === "paths") return pagePaths();
     if (route.name === "roadmap") return pageRoadmap();
+    if (route.name === "progress") return pageProgress();
     if (route.name === "module") return pageModule(route.id);
     if (route.name === "concept") return pageConcept(route.id);
     if (route.name === "assess") return pageQuiz("module", route.id);
@@ -848,6 +950,7 @@
       guide: "How to study",
       paths: "Paths",
       roadmap: "Roadmap",
+      progress: "Your progress",
       concept: "Concept",
       final: "Final assessment",
     };
@@ -865,7 +968,7 @@
   }
 
   function onClick(event) {
-    var link = event.target.closest(".nav a");
+    var link = event.target.closest(".nav a, .side-progress");
     if (link) document.body.classList.remove("nav-open");
     var btn = event.target.closest("[data-action]");
     if (!btn) return;
@@ -889,8 +992,9 @@
     }
     if (action === "pick") {
       var session = liveSession(quizSession ? quizSession.itemId : "");
-      if (!session || session.locked[btn.dataset.q]) return;
+      if (!session || !session.itemId || session.locked[btn.dataset.q]) return;
       session.picks[btn.dataset.q] = Number(btn.dataset.i);
+      rememberQuiz(session);
       render({ keepScroll: true });
       return;
     }
@@ -898,10 +1002,12 @@
       var current = quizSession;
       if (!current || current.picks[btn.dataset.q] == null) return;
       current.locked[btn.dataset.q] = true;
+      rememberQuiz(current);
       render({ keepScroll: true });
       return;
     }
     if (action === "retake") {
+      Store.clearDraft(btn.dataset.id);
       quizSession = { itemId: btn.dataset.id, picks: {}, locked: {}, recordedKey: "" };
       render({ keepScroll: true });
       return;
@@ -992,9 +1098,24 @@
     area.remove();
   }
 
+  function reconcileExamLengths() {
+    levels().forEach(function (level) {
+      Store.dropIfTotalMismatch("milestone:" + level.id, level.milestone.length);
+      level.modules.forEach(function (mod) {
+        Store.dropIfTotalMismatch("module:" + mod.id, mod.assessment.length);
+        conceptsOf(mod).forEach(function (concept) {
+          Store.dropIfTotalMismatch("concept:" + concept.id, concept.quiz.length);
+        });
+      });
+    });
+    var finalLength = finalQuestions().length;
+    if (finalLength) Store.dropIfTotalMismatch("final", finalLength);
+  }
+
   document.body.addEventListener("click", onClick);
   document.body.addEventListener("input", onInput);
   document.body.addEventListener("change", onChange);
   window.addEventListener("hashchange", function () { render(); });
+  reconcileExamLengths();
   render();
 })();

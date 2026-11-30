@@ -9,6 +9,7 @@
       results: {},
       exercises: {},
       projects: {},
+      drafts: {},
     };
   }
 
@@ -24,6 +25,7 @@
       next.results = parsed.results || {};
       next.exercises = parsed.exercises || {};
       next.projects = parsed.projects || {};
+      next.drafts = parsed.drafts && typeof parsed.drafts === "object" ? parsed.drafts : {};
       return next;
     } catch (err) {
       return blank();
@@ -81,6 +83,56 @@
       state.projects[id] = current;
       save();
       return current;
+    },
+    getDraft: function (id) {
+      var draft = state.drafts[id];
+      if (!draft || typeof draft !== "object") return null;
+      var picks = {};
+      var locked = {};
+      Object.keys(draft.picks || {}).forEach(function (key) {
+        if (!/^q\d+$/.test(key)) return;
+        var value = Number(draft.picks[key]);
+        if (value === 0 || value === 1 || value === 2 || value === 3) picks[key] = value;
+      });
+      Object.keys(draft.locked || {}).forEach(function (key) {
+        if (/^q\d+$/.test(key) && draft.locked[key]) locked[key] = true;
+      });
+      return {
+        picks: picks,
+        locked: locked,
+        finished: !!draft.finished,
+        score: typeof draft.score === "number" ? draft.score : null,
+      };
+    },
+    setDraft: function (id, session, extra) {
+      var picks = {};
+      var locked = {};
+      Object.keys((session && session.picks) || {}).forEach(function (key) {
+        picks[key] = session.picks[key];
+      });
+      Object.keys((session && session.locked) || {}).forEach(function (key) {
+        locked[key] = !!session.locked[key];
+      });
+      state.drafts[id] = {
+        picks: picks,
+        locked: locked,
+        finished: !!(extra && extra.finished),
+        score: extra && typeof extra.score === "number" ? extra.score : null,
+        updated: new Date().toISOString(),
+      };
+      save();
+    },
+    clearDraft: function (id) {
+      if (!state.drafts[id]) return;
+      delete state.drafts[id];
+      save();
+    },
+    dropIfTotalMismatch: function (id, total) {
+      var row = state.results[id];
+      if (!row || row.total === total) return;
+      delete state.results[id];
+      if (state.drafts[id]) delete state.drafts[id];
+      save();
     },
     reset: function () {
       state = blank();
